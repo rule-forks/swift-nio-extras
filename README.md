@@ -1,3 +1,11 @@
+# swift-nio-extras
+
+A fork of [apple/swift-nio-extras](https://github.com/apple/swift-nio-extras), not finished: its code is still the original's. Not affiliated with apple.
+
+The original is the work of apple, under the Apache 2.0 licence (`LICENSE.txt` and `NOTICE.txt`), and is available at the link above. Take the original until this fork is finished.
+
+## The original's README
+
 # NIOExtras
 
 NIOExtras is a good place for code that is related to NIO but not core. It can also be used to incubate APIs for tasks that are possible with core-NIO but are cumbersome today.
