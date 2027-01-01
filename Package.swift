@@ -55,14 +55,12 @@ let package = Package(
         .package(url: "https://github.com/rule-forks/swift-nio", branch: "main"),
         .package(url: "https://github.com/rule-forks/swift-nio-http2", branch: "main"),
         .package(url: "https://github.com/rule-forks/swift-http-types", branch: "main"),
-        .package(url: "https://github.com/rule-forks/swift-http-structured-headers", branch: "main"),
-        .package(url: "https://github.com/rule-forks/swift-atomics", branch: "main"),
-        .package(url: "https://github.com/rule-forks/swift-algorithms", branch: "main"),
         .package(url: "https://github.com/apple/swift-certificates.git", from: "1.14.0"),
         .package(url: "https://github.com/rule-forks/swift-nio-ssl", branch: "main"),
         .package(url: "https://github.com/apple/swift-asn1.git", from: "1.3.1"),
         .package(url: "https://github.com/rule-forks/swift-server-swift-service-lifecycle", branch: "main"),
-        .package(url: "https://github.com/rule-forks/swift-async-algorithms", branch: "main"),
+        .package(url: "https://github.com/rule-codes/async-sequence", branch: "main", traits: ["Clock"]),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-9651", branch: "main"),
         .package(url: "https://github.com/rule-forks/swift-log", branch: "main"),
     ],
     targets: [
@@ -252,8 +250,7 @@ let package = Package(
                 .target(name: "NIOHTTPTypes"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
                 .product(name: "NIOCore", package: "swift-nio"),
-                .product(name: "StructuredFieldValues", package: "swift-http-structured-headers"),
-                .product(name: "Atomics", package: "swift-atomics"),
+                .product(name: "IETF RFC 9651", package: "ietf-rfc-9651"),
             ],
             swiftSettings: strictConcurrencySettings
         ),
@@ -279,7 +276,6 @@ let package = Package(
                 .product(name: "NIOHTTP1", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
-                .product(name: "StructuredFieldValues", package: "swift-http-structured-headers"),
             ],
             swiftSettings: strictConcurrencySettings
         ),
@@ -289,7 +285,6 @@ let package = Package(
                 .target(name: "NIOHTTPTypes"),
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
-                .product(name: "Algorithms", package: "swift-algorithms"),
             ],
             swiftSettings: strictConcurrencySettings
         ),
@@ -312,7 +307,7 @@ let package = Package(
                 .product(name: "X509", package: "swift-certificates"),
                 .product(name: "SwiftASN1", package: "swift-asn1"),
                 .product(name: "ServiceLifecycle", package: "swift-server-swift-service-lifecycle"),
-                .product(name: "AsyncAlgorithms", package: "swift-async-algorithms"),
+                .product(name: "Async Sequence Clock", package: "async-sequence"),
                 .product(name: "Logging", package: "swift-log"),
             ],
             swiftSettings: strictConcurrencySettings
@@ -377,8 +372,10 @@ for target in package.targets {
         // https://github.com/swiftlang/swift-evolution/blob/main/proposals/0444-member-import-visibility.md
         settings.append(.enableUpcomingFeature("MemberImportVisibility"))
         target.swiftSettings = settings
+
     case .macro, .plugin, .system, .binary:
         ()  // not applicable
+
     @unknown default:
         ()  // we don't know what to do here, do nothing
     }

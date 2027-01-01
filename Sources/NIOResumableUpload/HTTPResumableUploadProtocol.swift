@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,15 +10,13 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
+
+// Changed by rule.codes.
 
 import HTTPTypes
-import StructuredFieldValues
+import IETF_RFC_9651
 
-/// Implements `draft-ietf-httpbis-resumable-upload-01` internet-draft.
-///
-/// Draft document:
-/// https://datatracker.ietf.org/doc/draft-ietf-httpbis-resumable-upload/01/
 enum HTTPResumableUploadProtocol {
     enum InteropVersion: Int, Comparable {
         case v3 = 3
@@ -80,7 +78,7 @@ enum HTTPResumableUploadProtocol {
     static func optionsResponse(version: InteropVersion) -> HTTPResponse {
         var response = HTTPResponse(status: .ok)
         response.headerFields[.uploadDraftInteropVersion] = "\(version.rawValue)"
-        response.headerFields.uploadLimit = .init(minSize: 0)
+        response.headerFields.setUploadLimit(minSize: 0)
         return response
     }
 
@@ -125,7 +123,7 @@ enum HTTPResumableUploadProtocol {
         case options
     }
 
-    enum InvalidRequestError: Error {
+    enum InvalidRequestError: Swift.Error {
         case unsupportedInteropVersion
         case unknownMethod
         case invalidPath
@@ -160,48 +158,47 @@ enum HTTPResumableUploadProtocol {
             }
             return (.options, version)
         }
-        if let path = request.path, context.isResumption(path: path) {
-            switch request.method {
-            case .head:
-                guard complete == nil && offset == nil && uploadLength == nil else {
-                    throw InvalidRequestError.extraHeaderField
-                }
-                return (.offsetRetrieving, version)
-            case .patch:
-                guard let offset else {
-                    throw InvalidRequestError.missingHeaderField
-                }
-                if version >= .v6 && request.headerFields[.contentType] != "application/partial-upload" {
-                    throw InvalidRequestError.missingHeaderField
-                }
-                return (
-                    .uploadAppending(
-                        offset: offset,
-                        complete: complete ?? true,
-                        contentLength: contentLength,
-                        uploadLength: uploadLength
-                    ), version
-                )
-            case .delete:
-                guard complete == nil && offset == nil && uploadLength == nil else {
-                    throw InvalidRequestError.extraHeaderField
-                }
-                return (.uploadCancellation, version)
-            default:
-                throw InvalidRequestError.unknownMethod
+        guard let path = request.path, context.isResumption(path: path) else {
+            guard let complete else { return nil }
+            if let offset, offset != 0 {
+                throw InvalidRequestError.invalidPath
             }
-        } else {
-            if let complete {
-                if let offset, offset != 0 {
-                    throw InvalidRequestError.invalidPath
-                }
-                return (
-                    .uploadCreation(complete: complete, contentLength: contentLength, uploadLength: uploadLength),
-                    version
-                )
-            } else {
-                return nil
+            return (
+                .uploadCreation(complete: complete, contentLength: contentLength, uploadLength: uploadLength),
+                version
+            )
+        }
+        switch request.method {
+        case .head:
+            guard complete == nil && offset == nil && uploadLength == nil else {
+                throw InvalidRequestError.extraHeaderField
             }
+            return (.offsetRetrieving, version)
+
+        case .patch:
+            guard let offset else {
+                throw InvalidRequestError.missingHeaderField
+            }
+            if version >= .v6 && request.headerFields[.contentType] != "application/partial-upload" {
+                throw InvalidRequestError.missingHeaderField
+            }
+            return (
+                .uploadAppending(
+                    offset: offset,
+                    complete: complete ?? true,
+                    contentLength: contentLength,
+                    uploadLength: uploadLength
+                ), version
+            )
+
+        case .delete:
+            guard complete == nil && offset == nil && uploadLength == nil else {
+                throw InvalidRequestError.extraHeaderField
+            }
+            return (.uploadCancellation, version)
+
+        default:
+            throw InvalidRequestError.unknownMethod
         }
     }
 
@@ -240,190 +237,89 @@ enum HTTPResumableUploadProtocol {
         if response.status == .notImplemented {
             response = HTTPResponse(status: .ok)
         }
-        response.headerFields.uploadLimit = .init(minSize: 0)
+        response.headerFields.setUploadLimit(minSize: 0)
         return response
     }
 }
 
 extension HTTPField.Name {
-    fileprivate static let uploadDraftInteropVersion = Self("Upload-Draft-Interop-Version")!
-    fileprivate static let uploadComplete = Self("Upload-Complete")!
-    fileprivate static let uploadIncomplete = Self("Upload-Incomplete")!
-    fileprivate static let uploadOffset = Self("Upload-Offset")!
-    fileprivate static let uploadLength = Self("Upload-Length")!
-    fileprivate static let uploadLimit = Self("Upload-Limit")!
+    fileprivate static let uploadDraftInteropVersion = known("Upload-Draft-Interop-Version")
+    fileprivate static let uploadComplete = known("Upload-Complete")
+    fileprivate static let uploadIncomplete = known("Upload-Incomplete")
+    fileprivate static let uploadOffset = known("Upload-Offset")
+    fileprivate static let uploadLength = known("Upload-Length")
+    fileprivate static let uploadLimit = known("Upload-Limit")
+
+    private static func known(_ text: String) -> Self {
+        guard let name = Self(text) else { preconditionFailure("\(text) is a field name") }
+        return name
+    }
 }
 
 extension HTTPFields {
-    private struct BoolFieldValue: StructuredFieldValue {
-        static var structuredFieldType: StructuredFieldValues.StructuredFieldType { .item }
-        var item: Bool
+    private subscript(item name: HTTPField.Name) -> IETF.RFC.`9651`.BareItem? {
+        get {
+            guard let text = self[name] else { return nil }
+            return try? IETF.RFC.`9651`.Item(text).value
+        }
+        set {
+            self[name] = newValue.map { IETF.RFC.`9651`.Item($0).text }
+        }
+    }
+
+    private subscript(boolean name: HTTPField.Name) -> Bool? {
+        get {
+            guard case .boolean(let value) = self[item: name] else { return nil }
+            return value
+        }
+        set {
+            self[item: name] = newValue.map { .boolean($0) }
+        }
+    }
+
+    private subscript(integer name: HTTPField.Name) -> Int64? {
+        get {
+            guard case .integer(let integer) = self[item: name] else { return nil }
+            return integer.value
+        }
+        set {
+            self[item: name] = newValue.map { .integer(.init(octets: $0)) }
+        }
     }
 
     fileprivate var uploadComplete: Bool? {
-        get {
-            guard let headerValue = self[.uploadComplete] else {
-                return nil
-            }
-            do {
-                let value = try StructuredFieldValueDecoder().decode(
-                    BoolFieldValue.self,
-                    from: Array(headerValue.utf8)
-                )
-                return value.item
-            } catch {
-                return nil
-            }
-        }
-
-        set {
-            if let newValue {
-                let value = String(
-                    decoding: try! StructuredFieldValueEncoder().encode(BoolFieldValue(item: newValue)),
-                    as: UTF8.self
-                )
-                self[.uploadComplete] = value
-            } else {
-                self[.uploadComplete] = nil
-            }
-        }
+        get { self[boolean: .uploadComplete] }
+        set { self[boolean: .uploadComplete] = newValue }
     }
 
     fileprivate var uploadIncomplete: Bool? {
-        get {
-            guard let headerValue = self[.uploadIncomplete] else {
-                return nil
-            }
-            do {
-                let value = try StructuredFieldValueDecoder().decode(
-                    BoolFieldValue.self,
-                    from: Array(headerValue.utf8)
-                )
-                return value.item
-            } catch {
-                return nil
-            }
-        }
-
-        set {
-            if let newValue {
-                let value = String(
-                    decoding: try! StructuredFieldValueEncoder().encode(BoolFieldValue(item: newValue)),
-                    as: UTF8.self
-                )
-                self[.uploadIncomplete] = value
-            } else {
-                self[.uploadIncomplete] = nil
-            }
-        }
-    }
-
-    private struct Int64FieldValue: StructuredFieldValue {
-        static var structuredFieldType: StructuredFieldValues.StructuredFieldType { .item }
-        var item: Int64
+        get { self[boolean: .uploadIncomplete] }
+        set { self[boolean: .uploadIncomplete] = newValue }
     }
 
     fileprivate var uploadOffset: Int64? {
-        get {
-            guard let headerValue = self[.uploadOffset] else {
-                return nil
-            }
-            do {
-                let value = try StructuredFieldValueDecoder().decode(
-                    Int64FieldValue.self,
-                    from: Array(headerValue.utf8)
-                )
-                return value.item
-            } catch {
-                return nil
-            }
-        }
-
-        set {
-            if let newValue {
-                let value = String(
-                    decoding: try! StructuredFieldValueEncoder().encode(Int64FieldValue(item: newValue)),
-                    as: UTF8.self
-                )
-                self[.uploadOffset] = value
-            } else {
-                self[.uploadOffset] = nil
-            }
-        }
+        get { self[integer: .uploadOffset] }
+        set { self[integer: .uploadOffset] = newValue }
     }
 
     fileprivate var uploadLength: Int64? {
-        get {
-            guard let headerValue = self[.uploadLength] else {
-                return nil
-            }
-            do {
-                let value = try StructuredFieldValueDecoder().decode(
-                    Int64FieldValue.self,
-                    from: Array(headerValue.utf8)
-                )
-                return value.item
-            } catch {
-                return nil
-            }
-        }
-
-        set {
-            if let newValue {
-                let value = String(
-                    decoding: try! StructuredFieldValueEncoder().encode(Int64FieldValue(item: newValue)),
-                    as: UTF8.self
-                )
-                self[.uploadLength] = value
-            } else {
-                self[.uploadLength] = nil
-            }
-        }
+        self[integer: .uploadLength]
     }
 
-    fileprivate struct UploadLimitFieldValue: StructuredFieldValue {
-        static var structuredFieldType: StructuredFieldValues.StructuredFieldType { .dictionary }
-        var maxSize: Int64?
-        var minSize: Int64?
-        var maxAppendSize: Int64?
-        var minAppendSize: Int64?
-        var expires: Int64?
-
-        enum CodingKeys: String, CodingKey {
-            case maxSize = "max-size"
-            case minSize = "min-size"
-            case maxAppendSize = "max-append-size"
-            case minAppendSize = "min-append-size"
-            case expires = "expires"
-        }
+    fileprivate mutating func setUploadLimit(minSize: Int64) {
+        let limits: IETF.RFC.`9651`.Dictionary = [
+            .init(unchecked: "min-size"): .item(.init(.integer(.init(octets: minSize))))
+        ]
+        self[.uploadLimit] = limits.text
     }
+}
 
-    fileprivate var uploadLimit: UploadLimitFieldValue? {
-        get {
-            guard let headerValue = self[.uploadLimit] else {
-                return nil
-            }
-            do {
-                let value = try StructuredFieldValueDecoder().decode(
-                    UploadLimitFieldValue.self,
-                    from: Array(headerValue.utf8)
-                )
-                return value
-            } catch {
-                return nil
-            }
-        }
-
-        set {
-            if let newValue {
-                let value = String(
-                    decoding: try! StructuredFieldValueEncoder().encode(newValue),
-                    as: UTF8.self
-                )
-                self[.uploadLimit] = value
-            } else {
-                self[.uploadLimit] = nil
-            }
+extension IETF.RFC.`9651`.Integer {
+    fileprivate init(octets count: Int64) {
+        do {
+            try self.init(count)
+        } catch {
+            preconditionFailure("\(count) has more than the 15 digits of a structured field's integer")
         }
     }
 }

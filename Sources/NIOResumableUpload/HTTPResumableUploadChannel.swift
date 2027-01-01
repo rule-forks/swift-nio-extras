@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,16 +10,15 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 
-import Atomics
+// Changed by rule.codes.
+
 import NIOCore
 import NIOHTTPTypes
+import Synchronization
 
-/// The child channel that persists across upload resumption attempts, delivering data as if it is
-/// a single HTTP upload.
 final class HTTPResumableUploadChannel: Channel, ChannelCore, @unchecked Sendable {
-    // @unchecked because of '_pipeline' which is an IUO assigned during init.
 
     let upload: HTTPResumableUpload.SendableView
 
@@ -27,41 +26,9 @@ final class HTTPResumableUploadChannel: Channel, ChannelCore, @unchecked Sendabl
 
     private let closePromise: EventLoopPromise<Void>
 
-    var closeFuture: EventLoopFuture<Void> {
-        self.closePromise.futureResult
-    }
+    private var _pipeline: ChannelPipeline?
 
-    private var _pipeline: ChannelPipeline!
-
-    var pipeline: ChannelPipeline {
-        self._pipeline
-    }
-
-    var localAddress: SocketAddress? {
-        self.parent?.localAddress
-    }
-
-    var remoteAddress: SocketAddress? {
-        self.parent?.remoteAddress
-    }
-
-    var parent: Channel? {
-        self.upload.parentChannel
-    }
-
-    var isWritable: Bool {
-        self.parent?.isWritable ?? false
-    }
-
-    private let _isActiveAtomic: ManagedAtomic<Bool> = .init(true)
-
-    var isActive: Bool {
-        self._isActiveAtomic.load(ordering: .relaxed)
-    }
-
-    var _channelCore: ChannelCore {
-        self
-    }
+    private let _isActiveAtomic = Atomic(true)
 
     let eventLoop: EventLoop
 
@@ -77,119 +44,10 @@ final class HTTPResumableUploadChannel: Channel, ChannelCore, @unchecked Sendabl
         self.allocator = parent.allocator
         self.closePromise = parent.eventLoop.makePromise()
         self.eventLoop = parent.eventLoop
-        // Only support Channels that implement sync options, but catch errors if e.g. parent is closed already.
-        let autoRead = try? parent.syncOptions!.getOption(ChannelOptions.autoRead)
+        let autoRead = try? parent.requiredSyncOptions.getOption(ChannelOptions.autoRead)
         self.autoRead = NIOLoopBound(autoRead ?? false, eventLoop: eventLoop)
         self._pipeline = ChannelPipeline(channel: self)
         channelConfigurator(self)
-    }
-
-    func setOption<Option>(_ option: Option, value: Option.Value) -> EventLoopFuture<Void> where Option: ChannelOption {
-        if self.eventLoop.inEventLoop {
-            do {
-                return try self.eventLoop.makeSucceededFuture(self.setOption0(option, value: value))
-            } catch {
-                return self.eventLoop.makeFailedFuture(error)
-            }
-        } else {
-            return self.eventLoop.submit { try self.setOption0(option, value: value) }
-        }
-    }
-
-    func getOption<Option>(_ option: Option) -> EventLoopFuture<Option.Value> where Option: ChannelOption {
-        if self.eventLoop.inEventLoop {
-            do {
-                return try self.eventLoop.makeSucceededFuture(self.getOption0(option))
-            } catch {
-                return self.eventLoop.makeFailedFuture(error)
-            }
-        } else {
-            return self.eventLoop.submit { try self.getOption0(option) }
-        }
-    }
-
-    private func setOption0<Option: ChannelOption>(_ option: Option, value: Option.Value) throws {
-        self.eventLoop.preconditionInEventLoop()
-
-        switch option {
-        case _ as ChannelOptions.Types.AutoReadOption:
-            self.autoRead.value = value as! Bool
-        default:
-            if let parent = self.parent {
-                // Only support Channels that implement sync options
-                try parent.syncOptions!.setOption(option, value: value)
-            } else {
-                throw HTTPResumableUploadError.parentNotPresent
-            }
-        }
-    }
-
-    private func getOption0<Option: ChannelOption>(_ option: Option) throws -> Option.Value {
-        self.eventLoop.preconditionInEventLoop()
-
-        switch option {
-        case _ as ChannelOptions.Types.AutoReadOption:
-            return self.autoRead.value as! Option.Value
-        default:
-            if let parent = self.parent {
-                // Only support Channels that implement sync options
-                return try parent.syncOptions!.getOption(option)
-            } else {
-                throw HTTPResumableUploadError.parentNotPresent
-            }
-        }
-    }
-
-    func localAddress0() throws -> SocketAddress {
-        fatalError()
-    }
-
-    func remoteAddress0() throws -> SocketAddress {
-        fatalError()
-    }
-
-    func register0(promise: EventLoopPromise<Void>?) {
-        fatalError()
-    }
-
-    func bind0(to address: SocketAddress, promise: EventLoopPromise<Void>?) {
-        fatalError()
-    }
-
-    func connect0(to address: SocketAddress, promise: EventLoopPromise<Void>?) {
-        fatalError()
-    }
-
-    func write0(_ data: NIOAny, promise: EventLoopPromise<Void>?) {
-        // The upload is bound to the same EL as this channel so this is safe.
-        self.upload.assertingCorrectEventLoop.write(unwrapData(data), promise: promise)
-    }
-
-    func flush0() {
-        // The upload is bound to the same EL as this channel so this is safe.
-        self.upload.assertingCorrectEventLoop.flush()
-    }
-
-    func read0() {
-        // The upload is bound to the same EL as this channel so this is safe.
-        self.upload.assertingCorrectEventLoop.read()
-    }
-
-    func close0(error: Error, mode: CloseMode, promise: EventLoopPromise<Void>?) {
-        // The upload is bound to the same EL as this channel so this is safe.
-        self.upload.assertingCorrectEventLoop.close(mode: mode, promise: promise)
-    }
-
-    func triggerUserOutboundEvent0(_ event: Any, promise: EventLoopPromise<Void>?) {
-        // Do nothing.
-    }
-
-    func channelRead0(_ data: NIOAny) {
-        // Do nothing.
-    }
-
-    func errorCaught0(error: Error) {
-        // Do nothing.
     }
 }
 
@@ -215,7 +73,6 @@ extension HTTPResumableUploadChannel {
     }
 }
 
-// For `HTTPResumableUpload`.
 extension HTTPResumableUploadChannel {
     func start() {
         self.eventLoop.preconditionInEventLoop()
@@ -254,5 +111,143 @@ extension HTTPResumableUploadChannel {
             self.removeHandlers(pipeline: self.pipeline)
             self.closePromise.succeed()
         }
+    }
+}
+
+extension HTTPResumableUploadChannel {
+
+    var closeFuture: EventLoopFuture<Void> {
+        self.closePromise.futureResult
+    }
+
+    var pipeline: ChannelPipeline {
+        guard let pipeline = self._pipeline else { preconditionFailure("the pipeline is set in init") }
+        return pipeline
+    }
+
+    var localAddress: SocketAddress? {
+        self.parent?.localAddress
+    }
+
+    var remoteAddress: SocketAddress? {
+        self.parent?.remoteAddress
+    }
+
+    var parent: Channel? {
+        self.upload.parentChannel
+    }
+
+    var isWritable: Bool {
+        self.parent?.isWritable ?? false
+    }
+
+    var isActive: Bool {
+        self._isActiveAtomic.load(ordering: .relaxed)
+    }
+
+    var _channelCore: ChannelCore {
+        self
+    }
+
+    func setOption<Option>(_ option: Option, value: Option.Value) -> EventLoopFuture<Void> where Option: ChannelOption {
+        guard self.eventLoop.inEventLoop else {
+            return self.eventLoop.submit { try self.setOption0(option, value: value) }
+        }
+        do {
+            return try self.eventLoop.makeSucceededFuture(self.setOption0(option, value: value))
+        } catch {
+            return self.eventLoop.makeFailedFuture(error)
+        }
+    }
+
+    func getOption<Option>(_ option: Option) -> EventLoopFuture<Option.Value> where Option: ChannelOption {
+        guard self.eventLoop.inEventLoop else {
+            return self.eventLoop.submit { try self.getOption0(option) }
+        }
+        do {
+            return try self.eventLoop.makeSucceededFuture(self.getOption0(option))
+        } catch {
+            return self.eventLoop.makeFailedFuture(error)
+        }
+    }
+
+    private func setOption0<Option: ChannelOption>(_ option: Option, value: Option.Value) throws {
+        self.eventLoop.preconditionInEventLoop()
+
+        switch option {
+        case _ as ChannelOptions.Types.AutoReadOption:
+            guard let value = value as? Bool else { preconditionFailure("the value of autoRead is a Bool") }
+            self.autoRead.value = value
+
+        default:
+            guard let parent = self.parent else { throw HTTPResumableUploadError.parentNotPresent }
+            try parent.requiredSyncOptions.setOption(option, value: value)
+        }
+    }
+
+    private func getOption0<Option: ChannelOption>(_ option: Option) throws -> Option.Value {
+        self.eventLoop.preconditionInEventLoop()
+
+        switch option {
+        case _ as ChannelOptions.Types.AutoReadOption:
+            guard let value = self.autoRead.value as? Option.Value else { preconditionFailure("the value of autoRead is a Bool") }
+            return value
+
+        default:
+            guard let parent = self.parent else { throw HTTPResumableUploadError.parentNotPresent }
+            return try parent.requiredSyncOptions.getOption(option)
+        }
+    }
+
+    func localAddress0() throws -> SocketAddress {
+        fatalError()
+    }
+
+    func remoteAddress0() throws -> SocketAddress {
+        fatalError()
+    }
+
+    func register0(promise: EventLoopPromise<Void>?) {
+        fatalError()
+    }
+
+    func bind0(to address: SocketAddress, promise: EventLoopPromise<Void>?) {
+        fatalError()
+    }
+
+    func connect0(to address: SocketAddress, promise: EventLoopPromise<Void>?) {
+        fatalError()
+    }
+
+    func write0(_ data: NIOAny, promise: EventLoopPromise<Void>?) {
+        self.upload.assertingCorrectEventLoop.write(unwrapData(data), promise: promise)
+    }
+
+    func flush0() {
+        self.upload.assertingCorrectEventLoop.flush()
+    }
+
+    func read0() {
+        self.upload.assertingCorrectEventLoop.read()
+    }
+
+    func close0(error: Error, mode: CloseMode, promise: EventLoopPromise<Void>?) {
+        self.upload.assertingCorrectEventLoop.close(mode: mode, promise: promise)
+    }
+
+    func triggerUserOutboundEvent0(_ event: Any, promise: EventLoopPromise<Void>?) {
+    }
+
+    func channelRead0(_ data: NIOAny) {
+    }
+
+    func errorCaught0(error: Error) {
+    }
+}
+
+extension Channel {
+    fileprivate var requiredSyncOptions: any NIOSynchronousChannelOptions {
+        guard let options = self.syncOptions else { preconditionFailure("the parent channel has no synchronous options") }
+        return options
     }
 }

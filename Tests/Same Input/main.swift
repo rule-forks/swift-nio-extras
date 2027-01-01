@@ -6,6 +6,10 @@ Same(
     show: { input in input.text },
     causes: Case.causes,
     operations: [
-        ("convert an HTTP/1 request", { input in try input.request.convert() })
+        ("convert an HTTP/1 request", { input in try input.request.convert() }),
+        ("begin an upload", { input in try input.upload.begin() }),
+        ("resume an upload", { input in try input.upload.resume() }),
+        ("ask for a responsiveness path", { input in try input.target.ask() }),
+        ("reload certificates at an interval", { input in try input.reload.run() }),
     ]
 ).run()

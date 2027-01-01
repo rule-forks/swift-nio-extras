@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,73 +10,44 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 
-import Algorithms
+// Changed by rule.codes.
+
 import HTTPTypes
 import NIOCore
 import NIOHTTPTypes
 
-/// A basic request multiplexer that identifies which request type (config, download, upload) is requested and adds the
-/// appropriate handler. Once the handler has been added, all data is passed through to the newly added handler.
-///
-/// The multiplexer handles the following requests:
-/// - GET `/responsiveness`: Returns the configuration buffer
-/// - GET `/responsiveness/download/{size}`: Adds a handler for downloading data of the specified size
-/// - POST `/responsiveness/upload`: Adds a handler for uploading data
-/// - GET `/drip`: Adds a handler for responds with a configurable stream of zeroes
-///
-/// Per default other requests get a 404 response. Can be configured to accept other requests as well and forward them
-/// along the channel pipeline.
 public final class SimpleResponsivenessRequestMux: ChannelInboundHandler {
 
-    public typealias InboundIn = HTTPRequestPart
-    public typealias OutboundOut = HTTPResponsePart
-
-    // Predefine some common things we'll need in responses
-    private static let notFoundBody = ByteBuffer(string: "Not Found")
-
-    // Config returned to user that lists responsiveness endpoints
     private let responsivenessConfigBuffer: ByteBuffer
 
-    // Whether or not to foward other requests down the channel pipeline
     private var forwardOtherRequests: Bool
 
-    /// Initializes a new `SimpleResponsivenessRequestMux` with the provided configuration buffer.
-    ///
-    /// This initializer creates a request multiplexer that will return the provided configuration
-    /// buffer when the `/responsiveness` endpoint is accessed. All requests that don't match
-    /// the defined responsiveness endpoints will be rejected with a 404 Not Found response.
-    ///
-    /// - Parameter responsivenessConfigBuffer: A `ByteBuffer` containing the configuration information
-    ///   to be returned when the `/responsiveness` endpoint is accessed.
     public init(responsivenessConfigBuffer: ByteBuffer) {
         self.responsivenessConfigBuffer = responsivenessConfigBuffer
         self.forwardOtherRequests = false
     }
 
-    /// Initializes a new `SimpleResponsivenessRequestMux` with the provided configuration buffer
-    /// and request handling behavior.
-    ///
-    /// This initializer creates a request multiplexer that will return the provided configuration
-    /// buffer when the `/responsiveness` endpoint is accessed. The behavior for requests that don't
-    /// match the defined responsiveness endpoints is determined by the `forwardOtherRequests` parameter.
-    ///
-    /// - Parameters:
-    ///   - responsivenessConfigBuffer: A `ByteBuffer` containing the configuration information
-    ///     to be returned when the `/responsiveness` endpoint is accessed.
-    ///   - forwardOtherRequests: If `false`, requests that don't match the defined responsiveness
-    ///     endpoints will be rejected with a 404 Not Found response. If `true`, such requests
-    ///     will be passed down the channel pipeline for other handlers to process.
     public init(responsivenessConfigBuffer: ByteBuffer, forwardOtherRequests: Bool) {
         self.responsivenessConfigBuffer = responsivenessConfigBuffer
         self.forwardOtherRequests = forwardOtherRequests
     }
+}
+
+@available(*, unavailable)
+extension SimpleResponsivenessRequestMux: Sendable {}
+
+extension SimpleResponsivenessRequestMux {
+
+    public typealias InboundIn = HTTPRequestPart
+    public typealias OutboundOut = HTTPResponsePart
+
+    private static let notFoundBody = ByteBuffer(string: "Not Found")
 
     public func channelRead(context: ChannelHandlerContext, data: NIOAny) {
         do {
-            if case let .head(request) = self.unwrapInboundIn(data) {
-                // TODO: get rid of this altogether and instead create an empty iterator below
+            if case .head(let request) = self.unwrapInboundIn(data) {
                 guard let path = request.path else {
                     self.writeSimpleResponse(
                         context: context,
@@ -86,18 +57,17 @@ public final class SimpleResponsivenessRequestMux: ChannelInboundHandler {
                     return
                 }
 
-                var pathComponents = path.utf8.lazy.split(separator: UInt8(ascii: "?"), maxSplits: 1).makeIterator()
-                let firstPathComponent = pathComponents.next()!
-                let queryArgsString = pathComponents.next()
+                let target = path.utf8.drop { $0 == UInt8(ascii: "?") }
+                let firstPathComponent = target.prefix { $0 != UInt8(ascii: "?") }
+                let query = target[firstPathComponent.endIndex...].dropFirst()
+                let queryArgsString = query.isEmpty ? nil : query
 
-                // Split the path into components
                 var uriComponentIterator = firstPathComponent.split(
                     separator: UInt8(ascii: "/"),
                     maxSplits: 3,
                     omittingEmptySubsequences: false
                 ).lazy.map(Substring.init).makeIterator()
 
-                // Handle possible path components
                 switch (
                     request.method, uriComponentIterator.next(), uriComponentIterator.next(),
                     uriComponentIterator.next(), uriComponentIterator.next().flatMap { Int($0) }
@@ -108,13 +78,14 @@ public final class SimpleResponsivenessRequestMux: ChannelInboundHandler {
                         status: .ok,
                         body: self.responsivenessConfigBuffer
                     )
+
                 case (.get, .some(""), .some("responsiveness"), .some("download"), .some(let size)):
                     try context.pipeline.syncOperations.addHandler(
                         HTTPDrippingDownloadHandler(count: 1, size: size),
                         position: .after(self)
                     )
+
                 case (.post, .some(""), .some("responsiveness"), .some("upload"), .none):
-                    // Check if we should expect a certain count
                     var expectation: Int?
                     if let lengthHeaderValue = request.headerFields[.contentLength] {
                         if let expectedLength = Int(lengthHeaderValue) {
@@ -125,8 +96,9 @@ public final class SimpleResponsivenessRequestMux: ChannelInboundHandler {
                         HTTPReceiveDiscardHandler(expectation: expectation),
                         position: .after(self)
                     )
+
                 case (_, .some(""), .some("drip"), .none, .none):
-                    if let queryArgsString = queryArgsString {
+                    if let queryArgsString {
                         guard let handler = HTTPDrippingDownloadHandler(queryArgsString: queryArgsString) else {
                             self.writeSimpleResponse(context: context, status: .badRequest, body: .init())
                             return
@@ -138,6 +110,7 @@ public final class SimpleResponsivenessRequestMux: ChannelInboundHandler {
                             position: .after(self)
                         )
                     }
+
                 default:
                     if !self.forwardOtherRequests {
                         self.writeSimpleResponse(
@@ -155,7 +128,7 @@ public final class SimpleResponsivenessRequestMux: ChannelInboundHandler {
             self.writeSimpleResponse(
                 context: context,
                 status: .internalServerError,
-                body: ByteBuffer.init()
+                body: ByteBuffer()
             )
         }
     }
@@ -175,6 +148,3 @@ public final class SimpleResponsivenessRequestMux: ChannelInboundHandler {
         context.writeAndFlush(self.wrapOutboundOut(.end(nil)), promise: nil)
     }
 }
-
-@available(*, unavailable)
-extension SimpleResponsivenessRequestMux: Sendable {}

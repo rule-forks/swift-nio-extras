@@ -41,6 +41,24 @@ extension Case {
                     return input
                 }
             ),
+            (
+                "a parameter of octets that are not base64",
+                { input in
+                    var input = input
+                    for index in input.upload.fields.indices {
+                        input.upload.fields[index].value = input.upload.fields[index].value.replacing(":A:", with: ":YQ==:")
+                    }
+                    return input
+                }
+            ),
+            (
+                "a responsiveness target without a path",
+                { input in
+                    var input = input
+                    if input.target.path.allSatisfy({ $0 == "?" }) { input.target.path = "/" }
+                    return input
+                }
+            ),
         ]
     }
 }
