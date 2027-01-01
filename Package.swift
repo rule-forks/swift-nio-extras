@@ -62,6 +62,10 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/async-sequence", branch: "main", traits: ["Clock"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9651", branch: "main"),
         .package(url: "https://github.com/rule-forks/swift-log", branch: "main"),
+        .package(url: "https://github.com/rule-codes/cardinal", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-1950", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-1951", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-1952", branch: "main"),
     ],
     targets: [
         .target(
@@ -76,7 +80,11 @@ let package = Package(
         .target(
             name: "NIOHTTPCompression",
             dependencies: [
-                .target(name: "CNIOExtrasZlib"),
+                .product(name: "Byte", package: "byte"),
+                .product(name: "Cardinal", package: "cardinal"),
+                .product(name: "IETF RFC 1950", package: "ietf-rfc-1950"),
+                .product(name: "IETF RFC 1951", package: "ietf-rfc-1951"),
+                .product(name: "IETF RFC 1952", package: "ietf-rfc-1952"),
                 .product(name: "NIO", package: "swift-nio"),
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOHTTP1", package: "swift-nio"),

@@ -4,7 +4,7 @@ A fork of [apple/swift-nio-extras](https://github.com/apple/swift-nio-extras) 1.
 
 The original is the work of apple, under the Apache 2.0 licence, and is available at the link above. Its code in this fork keeps that licence and its notice (`LICENSE-APACHE` and `NOTICE`). rule.codes' own code is under the AGPL 3.0 only, so the package as a whole is under the AGPL 3.0 (`LICENSE`), or under the [commercial licence](https://rule.codes/licence), which is not on sale yet.
 
-This fork is in preparation. It stands on rule.codes' forks of [swift-nio](https://github.com/rule-forks/swift-nio), swift-nio-http2, swift-nio-ssl and the other packages beneath it; most of its own code is still Apple's, as the list below says. rule.codes' [IETF RFC 9112](https://github.com/rule-codes/ietf-rfc-9112) reads the target of an HTTP/1 request in `NIOHTTPTypesHTTP1`, where Apple's code uses Foundation's `URLComponents`. Four packages that only Apple's own code used are gone: [ietf-rfc-9651](https://github.com/rule-codes/ietf-rfc-9651) reads and writes the structured fields of resumable upload in place of swift-http-structured-headers, [async-sequence](https://github.com/rule-codes/async-sequence) gives the interval of certificate reloading in place of swift-async-algorithms, and the standard library does what swift-atomics and swift-algorithms did. It takes Apple's swift-certificates, swift-crypto and swift-asn1 themselves.
+This fork is in preparation. It stands on rule.codes' forks of [swift-nio](https://github.com/rule-forks/swift-nio), swift-nio-http2, swift-nio-ssl and the other packages beneath it; most of its own code is still Apple's, as the list below says. rule.codes' [IETF RFC 9112](https://github.com/rule-codes/ietf-rfc-9112) reads the target of an HTTP/1 request in `NIOHTTPTypesHTTP1`, where Apple's code uses Foundation's `URLComponents`. Four packages that only Apple's own code used are gone: [ietf-rfc-9651](https://github.com/rule-codes/ietf-rfc-9651) reads and writes the structured fields of resumable upload in place of swift-http-structured-headers, [async-sequence](https://github.com/rule-codes/async-sequence) gives the interval of certificate reloading in place of swift-async-algorithms, and the standard library does what swift-atomics and swift-algorithms did. `NIOHTTPCompression` compresses and decompresses with rule.codes' own gzip and zlib ([IETF RFC 1950](https://github.com/rule-codes/ietf-rfc-1950), [1951](https://github.com/rule-codes/ietf-rfc-1951) and [1952](https://github.com/rule-codes/ietf-rfc-1952)), so a program that uses it no longer links zlib for it. It takes Apple's swift-certificates, swift-crypto and swift-asn1 themselves.
 
 This package declares version 27 for each Apple platform, because the packages below it do. A package that uses it on Apple's platforms must declare them too, or SwiftPM refuses the build:
 
@@ -45,13 +45,24 @@ swift package config set-mirror --original https://github.com/swift-server/swift
 
 ## What differs from swift-nio-extras
 
-An `HTTPRequest` made from an `HTTPRequestHead` has a path, which comes from the request target. The path `/path?query`, a target that is only `*`, and the path of `http://example.com/path?query` are the same as with Apple's code. The test of equal input in `Tests/Same Input` gives both packages the same targets, broken ones included, and the same upload requests, responsiveness targets and reload intervals. Each difference it finds comes from one of these causes:
+An `HTTPRequest` made from an `HTTPRequestHead` has a path, which comes from the request target. The path `/path?query`, a target that is only `*`, and the path of `http://example.com/path?query` are the same as with Apple's code. The test of equal input in `Tests/Same Input` gives both packages the same targets, broken ones included, and the same upload requests, responsiveness targets, reload intervals, and compressed messages, whole and damaged. Of a message that it compresses it compares what is read back, never the compressed bytes. Each difference it finds comes from one of these causes:
 
 - input `a target with a scheme and no authority`: the path is the target as it came, so `CONNECT example.com:443` keeps `example.com:443`, where Apple's code takes `example.com` for a scheme and gives the path `443` (RFC 9112 3.2)
 - input `a target with an octet that no URI holds there`: a target such as `http://example.com/é`, or one with a `{` in its host, is broken, and the path is the target as it came, where Apple's code escapes the octet and gives the path (RFC 9112 3.2, RFC 3986 2)
 - input `an escaped octet beside one that is not escaped`: `http://example.com/%20?a[]=1` keeps its `%20`, where Apple's code escapes it a second time to `%2520` (RFC 3986 2.4)
 - input `a parameter of octets that are not base64`: an upload field with such a parameter, as in `?1;a=:A:`, is malformed and is ignored (RFC 9651 4.2.7), where Apple's reads its value and passes over the parameter
 - input `a responsiveness target without a path`: a target that is empty or only question marks is answered as any other unknown target, where Apple's `SimpleResponsivenessRequestMux` ends the process
+- input `a distance beyond the stated window`: a zlib stream states its window in its header (RFC 1950, 2.2). One that reaches back further is refused, where zlib reads it.
+- input `31 or 32 distance codes`: RFC 1951, 3.2.7 allows them, so the stream is read, where zlib refuses it.
+- input `a damaged stream cut short`: the damage is named as soon as the bytes read prove it (`inflationError`), where zlib still waits for more input and the handler answers `truncatedData`.
+- input `another result before a refusal`: both refuse the damaged stream, and have passed on a different number of its bytes by then.
+- input `another message`: both refuse the stream, one for its damage and the other for the limit it also exceeds.
+
+Two more differences are in compression:
+
+- behaviour `NIOHTTPCompression.NIOCompression.Algorithm`: the compressed bytes are not zlib's, and name no operating system in the header of gzip. RFC 1951 leaves the choice of bytes to the compressor, and zlib reads them.
+- test `HTTPResponseCompressorTest.testConditionalCompressionEnabled`: it expects the 23 bytes that zlib makes of its body. This package makes 22, which every decompressor reads: RFC 1951 leaves the choice of bytes to the compressor, and zlib never refers back to the first byte of its input.
+- test `HTTPResponseCompressorTest.testConditionalCompressionModifiedHeaders`: the same 23 bytes
 
 ## What is kept from swift-nio-extras 1.35.6
 
@@ -60,8 +71,12 @@ An `HTTPRequest` made from an `HTTPRequestHead` has a path, which comes from the
 - `Sources/NIOExtras/FixedLengthFrameDecoder.swift`, `Sources/NIOExtras/LengthFieldBasedFrameDecoder.swift`, `Sources/NIOExtras/LengthFieldPrepender.swift`: they only cut and join NIO's `ByteBuffer`; rule.codes has no package for frames of a given length
 - `Sources/NIOExtras/JSONRPCFraming+ContentLengthHeader.swift`: rule.codes' `json-rpc` holds the messages and not their framing ([rule-codes/Issues#454](https://github.com/rule-codes/Issues/issues/454))
 - `Sources/NIOExtras/WritePCAPHandler.swift`, `Sources/NIOExtras/PCAPRingBuffer.swift`: rule.codes has no package for the pcap format and no whole IPv4 header; its TCP and IPv6 headers are written octet by octet into a collection of `Byte`, which a `ByteBuffer` is not ([rule-codes/Issues#452](https://github.com/rule-codes/Issues/issues/452))
-- `Sources/NIOHTTPCompression`: Apple's handlers and their use of zlib, until rule.codes' gzip takes its place
-- `Sources/CNIOExtrasZlib`: the C shim over zlib, which the handlers and tests of compression use
+- `Sources/NIOHTTPCompression/HTTPCompression.swift`: Apple's algorithms and errors for compression
+- `Sources/NIOHTTPCompression/HTTPDecompression.swift`: Apple's limits and errors for decompression
+- `Sources/NIOHTTPCompression/HTTPDecompressor.swift`: NIO's handlers that read a compressed message
+- `Sources/NIOHTTPCompression/HTTPRequestCompressor.swift`: NIO's handler that compresses a request
+- `Sources/NIOHTTPCompression/HTTPResponseCompressor.swift`: NIO's handler that compresses a response
+- `Sources/CNIOExtrasZlib`: zlib, for the original's tests alone, which call it by this name to check both directions; no product links it
 - `Sources/NIOSOCKS`: SOCKS 5; rule.codes has no package for RFC 1928 ([rule-codes/Issues#450](https://github.com/rule-codes/Issues/issues/450))
 - `Sources/NIOHTTPTypes`: the parts of a message as NIO's channels pass them, over swift-http-types; there is no engine in it
 - `Sources/NIOHTTPTypesHTTP1`: the conversions between NIO's HTTP/1 types and swift-http-types, apart from the request target

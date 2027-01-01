@@ -59,6 +59,36 @@ extension Case {
                     return input
                 }
             ),
+            (
+                "a damaged stream cut short",
+                { input in
+                    var input = input
+                    if input.reading.stream.isDamaged { input.reading.stream.tail += [UInt8](repeating: 0, count: 70_000) }
+                    return input
+                }
+            ),
+            (
+                "a distance beyond the stated window",
+                { input in
+                    var input = input
+                    for index in input.reading.stream.members.indices { input.reading.stream.members[index].reach = 8 }
+                    return input
+                }
+            ),
+            (
+                "31 or 32 distance codes",
+                { input in
+                    var input = input
+                    for index in input.reading.stream.members.indices { input.reading.stream.members[index].distances = 30 }
+                    return input
+                }
+            ),
         ]
+    }
+}
+
+extension Stream {
+    var isDamaged: Bool {
+        !changes.isEmpty || !tail.isEmpty || members.isEmpty || members.contains { $0.format == .raw }
     }
 }
