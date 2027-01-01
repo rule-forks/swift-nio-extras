@@ -1,10 +1,78 @@
 # swift-nio-extras
 
-A fork of [apple/swift-nio-extras](https://github.com/apple/swift-nio-extras), not finished: its code is still the original's. Not affiliated with apple.
+A fork of [apple/swift-nio-extras](https://github.com/apple/swift-nio-extras) 1.35.6: its API over rule.codes' packages. Not affiliated with apple.
 
-The original is the work of apple, under the Apache 2.0 licence (`LICENSE.txt` and `NOTICE.txt`), and is available at the link above. Take the original until this fork is finished.
+The original is the work of apple, under the Apache 2.0 licence, and is available at the link above. Its code in this fork keeps that licence and its notice (`LICENSE-APACHE` and `NOTICE`). rule.codes' own code is under the AGPL 3.0 only, so the package as a whole is under the AGPL 3.0 (`LICENSE`), or under the [commercial licence](https://rule.codes/licence), which is not on sale yet.
 
-## The original's README
+This fork is in preparation. It stands on rule.codes' forks of [swift-nio](https://github.com/rule-forks/swift-nio), swift-nio-http2, swift-nio-ssl and the other packages beneath it; its own code is still Apple's, as the list below says. It takes Apple's swift-certificates, swift-crypto and swift-asn1 themselves.
+
+This package declares version 27 for each Apple platform, because the packages below it do. A package that uses it on Apple's platforms must declare them too, or SwiftPM refuses the build:
+
+```swift
+platforms: [.macOS(.v27), .iOS(.v27), .tvOS(.v27), .watchOS(.v27), .visionOS(.v27)],
+```
+
+## Use it in place of the original
+
+```swift
+// The original
+.package(url: "https://github.com/apple/swift-nio-extras", from: "1.35.6")
+.product(name: "NIOExtras", package: "swift-nio-extras")
+
+// This fork
+.package(url: "https://github.com/rule-forks/swift-nio-extras", branch: "main")
+.product(name: "NIOExtras", package: "swift-nio-extras")
+```
+
+The `package:` names of this package stay. Where another dependency still takes an original, the root package also sets a mirror, for the address as that dependency writes it:
+
+```sh
+swift package config set-mirror --original https://github.com/apple/swift-nio-extras --mirror https://github.com/rule-forks/swift-nio-extras
+swift package config set-mirror --original https://github.com/apple/swift-nio-extras.git --mirror https://github.com/rule-forks/swift-nio-extras
+swift package config set-mirror --original https://github.com/apple/swift-nio --mirror https://github.com/rule-forks/swift-nio
+swift package config set-mirror --original https://github.com/apple/swift-nio.git --mirror https://github.com/rule-forks/swift-nio
+swift package config set-mirror --original https://github.com/apple/swift-nio-http2 --mirror https://github.com/rule-forks/swift-nio-http2
+swift package config set-mirror --original https://github.com/apple/swift-nio-http2.git --mirror https://github.com/rule-forks/swift-nio-http2
+swift package config set-mirror --original https://github.com/apple/swift-nio-ssl --mirror https://github.com/rule-forks/swift-nio-ssl
+swift package config set-mirror --original https://github.com/apple/swift-nio-ssl.git --mirror https://github.com/rule-forks/swift-nio-ssl
+swift package config set-mirror --original https://github.com/apple/swift-http-types --mirror https://github.com/rule-forks/swift-http-types
+swift package config set-mirror --original https://github.com/apple/swift-http-types.git --mirror https://github.com/rule-forks/swift-http-types
+swift package config set-mirror --original https://github.com/apple/swift-log --mirror https://github.com/rule-forks/swift-log
+swift package config set-mirror --original https://github.com/apple/swift-log.git --mirror https://github.com/rule-forks/swift-log
+swift package config set-mirror --original https://github.com/swift-server/swift-service-lifecycle --mirror https://github.com/rule-forks/swift-server-swift-service-lifecycle
+swift package config set-mirror --original https://github.com/swift-server/swift-service-lifecycle.git --mirror https://github.com/rule-forks/swift-server-swift-service-lifecycle
+```
+
+## What is kept from swift-nio-extras 1.35.6
+
+All of the original's code is kept for now.
+
+- `Sources/NIOExtras`: NIO's channel handlers, frame decoders, quiescing and PCAP writing; each is still to be compared with rule.codes' packages
+- `Sources/NIOHTTPCompression`: Apple's handlers and their use of zlib, until rule.codes' gzip takes its place
+- `Sources/CNIOExtrasZlib`: the C shim over zlib, which the handlers and tests of compression use
+- `Sources/NIOSOCKS`: SOCKS5; rule.codes has no package for it
+- `Sources/NIOHTTPTypes`: NIO's channel part types over swift-http-types
+- `Sources/NIOHTTPTypesHTTP1`: the conversions between NIO's HTTP/1 types and swift-http-types
+- `Sources/NIOHTTPTypesHTTP2`: the conversions between NIO's HTTP/2 frames and swift-http-types
+- `Sources/NIOResumableUpload`: the server side of resumable upload; rule.codes has no package for it
+- `Sources/NIOHTTPResponsiveness`: Apple's handlers that measure responsiveness
+- `Sources/NIOCertificateReloading`: NIO's handling of certificates as Apple's X509 types
+- `Sources/NIOCertificateHelpers`: helpers over Apple's X509 types and NIOSSL
+- `Sources/NIONFS3`: NFS version 3; rule.codes has no package for it
+- `Sources/HTTPServerWithQuiescingDemo`: Apple's example program
+- `Sources/NIOExtrasPerformanceTester`: Apple's load for measuring speed
+- `Sources/NIOResumableUploadDemo`: Apple's example program
+- `Sources/NIOSOCKSClient`: Apple's example program
+- `Sources/NIOWritePCAPDemo`: Apple's example program
+- `Sources/NIOWritePartialPCAPDemo`: Apple's example program
+
+## Notice
+
+The sources that come from apple/swift-nio-extras stay under the Apache License 2.0 (`LICENSE-APACHE`, `NOTICE`). What rule.codes wrote is under the AGPL 3.0 only (`LICENSE`) or the commercial licence (`LICENSE-COMMERCIAL.md`).
+
+---
+
+The original's README follows.
 
 # NIOExtras
 
