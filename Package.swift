@@ -49,6 +49,9 @@ let package = Package(
         .library(name: "NIOCertificateHelpers", targets: ["NIOCertificateHelpers"]),
     ],
     dependencies: [
+        .package(url: "https://github.com/rule-codes/byte", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-3986", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-9112", branch: "main", traits: ["Coder"]),
         .package(url: "https://github.com/rule-forks/swift-nio", branch: "main"),
         .package(url: "https://github.com/rule-forks/swift-nio-http2", branch: "main"),
         .package(url: "https://github.com/rule-forks/swift-http-types", branch: "main"),
@@ -214,6 +217,9 @@ let package = Package(
             name: "NIOHTTPTypesHTTP1",
             dependencies: [
                 .target(name: "NIOHTTPTypes"),
+                .product(name: "Byte", package: "byte"),
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
+                .product(name: "IETF RFC 9112", package: "ietf-rfc-9112"),
                 .product(name: "NIOHTTP1", package: "swift-nio"),
             ],
             swiftSettings: strictConcurrencySettings

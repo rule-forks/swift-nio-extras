@@ -1,0 +1,46 @@
+// The differences that the README lists, each as a change that takes its cause out of an input.
+
+extension Case {
+    static var causes: [(name: String, without: (Case) -> Case)] {
+        [
+            (
+                "a target with a scheme and no authority",
+                { input in
+                    var input = input
+                    if ["http:", "urn:", "mailto:", "example.com:443"].contains(input.request.prefix) {
+                        input.request.prefix = "http://example.com"
+                    }
+                    if input.request.prefix.isEmpty, input.request.path.first?.hasPrefix("/") != true {
+                        input.request.path.insert("/", at: 0)
+                    }
+                    return input
+                }
+            ),
+            (
+                "a target with an octet that no URI holds there",
+                { input in
+                    var input = input
+                    let refused = [" ", "\t", "\u{7F}", "é", "寿司", "%", "%4", "%zz"]
+                    input.request.path.removeAll { refused.contains($0) }
+                    input.request.query?.removeAll { refused.contains($0) }
+                    let refusedInHost = ["|", "^", "`", "{", "}", "<", ">", "\"", "\\", "[", "]"]
+                    while let first = input.request.path.first, refusedInHost.contains(first) || first == "0" {
+                        input.request.path.removeFirst()
+                    }
+                    if input.request.prefix == "http://exa mple.com" { input.request.prefix = "http://example.com" }
+                    return input
+                }
+            ),
+            (
+                "an escaped octet beside one that is not escaped",
+                { input in
+                    var input = input
+                    let escaped = ["/%20", "/%2f"]
+                    input.request.path = input.request.path.map { escaped.contains($0) ? "/a" : $0 }
+                    input.request.query = input.request.query?.map { escaped.contains($0) ? "/a" : $0 }
+                    return input
+                }
+            ),
+        ]
+    }
+}

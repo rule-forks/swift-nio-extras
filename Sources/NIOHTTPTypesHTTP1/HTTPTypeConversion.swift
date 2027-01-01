@@ -12,14 +12,13 @@
 //
 //===----------------------------------------------------------------------===//
 
-import HTTPTypes
-import NIOHTTP1
+// Changed from the original: rule.codes' RFC 9112 reads the request target.
 
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import Byte
+import HTTPTypes
+import IETF_RFC_3986
+import IETF_RFC_9112
+import NIOHTTP1
 
 public struct HTTP1TypeConversionError: Error, Equatable {
     private enum Internal {
@@ -219,35 +218,17 @@ extension HTTPRequestHead {
 }
 
 extension HTTPRequest {
-    private static func requestPath(from oldPath: String) -> String {
-        guard let components = URLComponents(string: oldPath),
-            let urlString = components.string,
-            components.rangeOfScheme != nil
-        else {
-            return oldPath
+    private static func requestPath(from target: String) -> String {
+        guard target.utf8.first != UInt8(ascii: "/") else { return target }
+        var input = target.utf8.map { Byte(bitPattern: $0) }[...]
+        let coder = IETF.RFC.`9112`.Request.Target.Coder<ArraySlice<Byte>, [Byte]>(policy: .encoded)
+        do throws(IETF.RFC.`9112`.Request.Target.Failure) {
+            guard case .absolute(let uri) = try coder.parse(&input), input.isEmpty else { return target }
+            let path = uri.pathAndQuery
+            return path.utf8.first == UInt8(ascii: "/") ? path : "/\(path)"
+        } catch {
+            return target
         }
-
-        let pathRange = components.rangeOfPath
-        let queryRange = components.rangeOfQuery
-        let requestPathRange: Range<String.Index>?
-        if let lowerBound = pathRange?.lowerBound ?? queryRange?.lowerBound,
-            let upperBound = queryRange?.upperBound ?? pathRange?.upperBound
-        {
-            requestPathRange = lowerBound..<upperBound
-        } else {
-            requestPathRange = nil
-        }
-        let path: String
-        if let pathRange, !pathRange.isEmpty, let requestPathRange {
-            path = String(urlString[requestPathRange])
-        } else {
-            if let requestPathRange, !requestPathRange.isEmpty {
-                path = "/\(urlString[requestPathRange])"
-            } else {
-                path = "/"
-            }
-        }
-        return path
     }
 
     public init(_ oldRequest: HTTPRequestHead, secure: Bool, splitCookie: Bool) throws {
