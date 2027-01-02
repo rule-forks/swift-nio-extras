@@ -14,8 +14,8 @@
 
 // Changed by rule.codes.
 
-import NIOCore
-import NIOHTTP1
+public import NIOCore
+public import NIOHTTP1
 
 public final class NIOHTTPRequestCompressor: ChannelOutboundHandler, RemovableChannelHandler {
     public typealias OutboundIn = HTTPClientRequestPart

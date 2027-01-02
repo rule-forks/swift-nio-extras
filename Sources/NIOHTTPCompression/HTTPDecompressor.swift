@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,81 +10,36 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 
-import NIOCore
-import NIOHTTP1
+// Changed by rule.codes.
 
-/// Channel hander to decompress incoming HTTP data.
+public import NIOCore
+public import NIOHTTP1
+
 public final class NIOHTTPRequestDecompressor: ChannelDuplexHandler, RemovableChannelHandler {
-    /// Expect to receive `HTTPServerRequestPart` from the network
-    public typealias InboundIn = HTTPServerRequestPart
-    /// Pass `HTTPServerRequestPart` to the next pipeline state in an inbound direction.
-    public typealias InboundOut = HTTPServerRequestPart
-    /// Pass through `HTTPServerResponsePart` outbound.
-    public typealias OutboundIn = HTTPServerResponsePart
-    /// Pass through `HTTPServerResponsePart` outbound.
-    public typealias OutboundOut = HTTPServerResponsePart
 
     private var decompressor: Decompressor<HTTPRequestHead>
 
-    /// Initialise
-    /// - Parameter limit: Limit on the amount of decompression allowed.
     public init(limit: NIOHTTPDecompression.DecompressionLimit) {
         self.decompressor = Decompressor(limit: limit)
-    }
-
-    public func channelRead(context: ChannelHandlerContext, data: NIOAny) {
-        self.decompressor.channelRead(context: context, part: Self.unwrapInboundIn(data))
     }
 }
 
 @available(*, unavailable)
 extension NIOHTTPRequestDecompressor: Sendable {}
 
-/// Duplex channel handler which will accept deflate and gzip encoded responses and decompress them.
 public final class NIOHTTPResponseDecompressor: ChannelDuplexHandler, RemovableChannelHandler {
-    /// Expect `HTTPClientResponsePart` inbound.
-    public typealias InboundIn = HTTPClientResponsePart
-    /// Sends `HTTPClientResponsePart` to the next pipeline stage inbound.
-    public typealias InboundOut = HTTPClientResponsePart
-    /// Expect `HTTPClientRequestPart` outbound.
-    public typealias OutboundIn = HTTPClientRequestPart
-    /// Send `HTTPClientRequestPart` to the next stage outbound.
-    public typealias OutboundOut = HTTPClientRequestPart
 
     private var decompressor: Decompressor<HTTPResponseHead>
 
-    /// Initialise
-    /// - Parameter limit: Limit on the amount of decompression allowed.
     public init(limit: NIOHTTPDecompression.DecompressionLimit) {
         self.decompressor = Decompressor(limit: limit)
-    }
-
-    public func write(context: ChannelHandlerContext, data: NIOAny, promise: EventLoopPromise<Void>?) {
-        let request = self.unwrapOutboundIn(data)
-        switch request {
-        case .head(var head):
-            if head.headers.contains(name: "Accept-Encoding") {
-                context.write(data, promise: promise)
-            } else {
-                head.headers.replaceOrAdd(name: "Accept-Encoding", value: "deflate, gzip")
-                context.write(self.wrapOutboundOut(.head(head)), promise: promise)
-            }
-        default:
-            context.write(data, promise: promise)
-        }
-    }
-
-    public func channelRead(context: ChannelHandlerContext, data: NIOAny) {
-        self.decompressor.channelRead(context: context, part: Self.unwrapInboundIn(data))
     }
 }
 
 @available(*, unavailable)
 extension NIOHTTPResponseDecompressor: Sendable {}
-
-// MARK: - Shared implementation -
 
 private protocol HTTPHead: Equatable {
     var headers: HTTPHeaders { get }
@@ -93,13 +48,10 @@ private protocol HTTPHead: Equatable {
 extension HTTPRequestHead: HTTPHead {}
 extension HTTPResponseHead: HTTPHead {}
 
-/// This class encapsulates the state of a single http message decompression
 private final class HTTPDecompressionDecoder: NIOSingleStepByteToMessageDecoder {
-    typealias InboundOut = ByteBuffer
 
     private let allocator: ByteBufferAllocator
     private let decompressor: NIOHTTPDecompression.Decompressor
-    /// The number of already consumed compressed bytes
     private var compressedLength: Int
     private var complete: Bool
 
@@ -114,6 +66,59 @@ private final class HTTPDecompressionDecoder: NIOSingleStepByteToMessageDecoder 
     deinit {
         self.decompressor.deinitializeDecoder()
     }
+}
+
+private final class Decompressor<InboundHead: HTTPHead> {
+
+    private let limit: NIOHTTPDecompression.DecompressionLimit
+    private var processor: NIOSingleStepByteToMessageProcessor<HTTPDecompressionDecoder>?
+
+    init(limit: NIOHTTPDecompression.DecompressionLimit) {
+        self.limit = limit
+        self.processor = nil
+    }
+}
+
+extension NIOHTTPRequestDecompressor {
+    public typealias InboundIn = HTTPServerRequestPart
+    public typealias InboundOut = HTTPServerRequestPart
+    public typealias OutboundIn = HTTPServerResponsePart
+    public typealias OutboundOut = HTTPServerResponsePart
+
+    public func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+        self.decompressor.channelRead(context: context, part: Self.unwrapInboundIn(data))
+    }
+}
+
+extension NIOHTTPResponseDecompressor {
+    public typealias InboundIn = HTTPClientResponsePart
+    public typealias InboundOut = HTTPClientResponsePart
+    public typealias OutboundIn = HTTPClientRequestPart
+    public typealias OutboundOut = HTTPClientRequestPart
+
+    public func write(context: ChannelHandlerContext, data: NIOAny, promise: EventLoopPromise<Void>?) {
+        let request = self.unwrapOutboundIn(data)
+        switch request {
+        case .head(var head):
+            if head.headers.contains(name: "Accept-Encoding") {
+                context.write(data, promise: promise)
+            } else {
+                head.headers.replaceOrAdd(name: "Accept-Encoding", value: "deflate, gzip")
+                context.write(self.wrapOutboundOut(.head(head)), promise: promise)
+            }
+
+        default:
+            context.write(data, promise: promise)
+        }
+    }
+
+    public func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+        self.decompressor.channelRead(context: context, part: Self.unwrapInboundIn(data))
+    }
+}
+
+extension HTTPDecompressionDecoder {
+    typealias InboundOut = ByteBuffer
 
     func decode(buffer: inout ByteBuffer) throws -> ByteBuffer? {
         guard !self.complete, buffer.readableBytes > 0 else {
@@ -146,16 +151,8 @@ private final class HTTPDecompressionDecoder: NIOSingleStepByteToMessageDecoder 
     }
 }
 
-private final class Decompressor<InboundHead: HTTPHead> {
+extension Decompressor {
     typealias Inbound = HTTPPart<InboundHead, ByteBuffer>
-
-    private let limit: NIOHTTPDecompression.DecompressionLimit
-    private var processor: NIOSingleStepByteToMessageProcessor<HTTPDecompressionDecoder>?
-
-    init(limit: NIOHTTPDecompression.DecompressionLimit) {
-        self.limit = limit
-        self.processor = nil
-    }
 
     func channelRead(context: ChannelHandlerContext, part: Inbound) {
         switch part {
@@ -176,6 +173,7 @@ private final class Decompressor<InboundHead: HTTPHead> {
             } catch {
                 context.fireErrorCaught(error)
             }
+
         case .body(let buffer):
             guard let processor = self.processor else {
                 context.fireChannelRead(NIOAny(part))
@@ -187,13 +185,13 @@ private final class Decompressor<InboundHead: HTTPHead> {
                     context.fireChannelRead(NIOAny(Inbound.body(output)))
                 }
 
-                // bytes left after the compressed body are invalid trailing data
                 if processor.unprocessedBytes > 0 {
                     context.fireErrorCaught(NIOHTTPDecompression.ExtraDecompressionError.invalidTrailingData)
                 }
             } catch {
                 context.fireErrorCaught(error)
             }
+
         case .end:
             if let processor = self.processor {
                 self.processor = nil

@@ -70,9 +70,9 @@ public enum NIOCompression: Sendable {
             assert(isActive)
             guard inputBuffer.readableBytes > 0 || finalise else { return allocator.buffer(capacity: 0) }
             var output = BufferedOctets(buffer: allocator.buffer(capacity: inputBuffer.readableBytes + 32))
-            inputBuffer.readWithUnsafeReadableBytes { readable in
-                readable.withMemoryRebound(to: Byte.self) { octets in
-                    self.stream?.update(octets, into: &output)
+            unsafe inputBuffer.readWithUnsafeReadableBytes { readable in
+                unsafe readable.withMemoryRebound(to: Byte.self) { octets in
+                    unsafe self.stream?.update(octets, into: &output)
                 }
                 return readable.count
             }

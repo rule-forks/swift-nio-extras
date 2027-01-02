@@ -372,20 +372,63 @@ if ProcessInfo.processInfo.environment["SWIFT_NIO_EXTRAS_ALLOW_SWIFT_CRYPTO_BETA
     ]
 }
 
-// ---    STANDARD CROSS-REPO SETTINGS DO NOT EDIT   --- //
-for target in package.targets {
-    switch target.type {
-    case .regular, .test, .executable:
-        var settings = target.swiftSettings ?? []
-        // https://github.com/swiftlang/swift-evolution/blob/main/proposals/0444-member-import-visibility.md
-        settings.append(.enableUpcomingFeature("MemberImportVisibility"))
-        target.swiftSettings = settings
-
-    case .macro, .plugin, .system, .binary:
-        ()  // not applicable
-
-    @unknown default:
-        ()  // we don't know what to do here, do nothing
-    }
+for target in package.targets where ![.system, .binary, .plugin, .macro, .test].contains(target.type) {
+    target.swiftSettings =
+        (target.swiftSettings ?? []) + [
+            .strictMemorySafety(),
+            .enableUpcomingFeature("ExistentialAny"),
+            .enableUpcomingFeature("InternalImportsByDefault"),
+            .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableExperimentalFeature("Lifetimes"),
+            .treatAllWarnings(as: .error),
+        ]
 }
-// --- END: STANDARD CROSS-REPO SETTINGS DO NOT EDIT --- //
+
+for target in package.targets where target.type == .test {
+    target.swiftSettings =
+        (target.swiftSettings ?? []) + [
+            .enableUpcomingFeature("ExistentialAny"),
+            .enableUpcomingFeature("ImmutableWeakCaptures"),
+            .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableUpcomingFeature("InternalImportsByDefault"),
+            .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+        ]
+}
+
+// Apple's tests, and Apple's modules that do not stand on a rule.codes package yet, build with Apple's own settings.
+// A module leaves this list when its sources are replaced.
+let apple = [
+    "NIOExtras",
+    "HTTPServerWithQuiescingDemo",
+    "NIOWritePCAPDemo",
+    "NIOWritePartialPCAPDemo",
+    "NIOExtrasPerformanceTester",
+    "NIOSOCKS",
+    "NIOSOCKSClient",
+    "NIOExtrasTests",
+    "NIOHTTPCompressionTests",
+    "NIOSOCKSTests",
+    "NIONFS3",
+    "NIONFS3Tests",
+    "NIOHTTPTypes",
+    "NIOHTTPTypesHTTP1",
+    "NIOHTTPTypesHTTP2",
+    "NIOHTTPTypesHTTP1Tests",
+    "NIOHTTPTypesHTTP2Tests",
+    "NIOResumableUpload",
+    "NIOResumableUploadDemo",
+    "NIOResumableUploadTests",
+    "NIOHTTPResponsiveness",
+    "NIOHTTPResponsivenessTests",
+    "NIOCertificateReloading",
+    "NIOCertificateReloadingTests",
+    "NIOCertificateHelpers",
+    "NIOCertificateHelpersTests",
+]
+for target in package.targets where apple.contains(target.name) {
+    // https://github.com/swiftlang/swift-evolution/blob/main/proposals/0444-member-import-visibility.md
+    target.swiftSettings = strictConcurrencySettings + [.enableUpcomingFeature("MemberImportVisibility")]
+}

@@ -14,8 +14,8 @@
 
 // Changed by rule.codes.
 
-import NIOCore
-import NIOHTTP1
+public import NIOCore
+public import NIOHTTP1
 
 extension StringProtocol {
     func startsWithExactly<S: StringProtocol>(_ prefix: S) -> Bool {

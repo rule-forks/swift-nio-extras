@@ -18,8 +18,8 @@ extension BufferedOctets: RandomAccessCollection {
     func withContiguousStorageIfAvailable<Result>(
         _ body: (UnsafeBufferPointer<Byte>) throws -> Result
     ) rethrows -> Result? {
-        try self.buffer.withUnsafeReadableBytes { readable in
-            try readable.withMemoryRebound(to: Byte.self, body)
+        try unsafe self.buffer.withUnsafeReadableBytes { readable in
+            try unsafe readable.withMemoryRebound(to: Byte.self, body)
         }
     }
 }
@@ -36,7 +36,7 @@ extension BufferedOctets: RangeReplaceableCollection {
 
     mutating func append(contentsOf octets: some Swift.Sequence<Byte>) {
         let contiguous: Void? = octets.withContiguousStorageIfAvailable { octets in
-            _ = self.buffer.writeBytes(UnsafeRawBufferPointer(octets))
+            _ = unsafe self.buffer.writeBytes(UnsafeRawBufferPointer(octets))
         }
         if contiguous == nil {
             self.buffer.writeBytes(octets.lazy.map(\.bitPattern))

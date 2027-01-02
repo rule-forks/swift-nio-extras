@@ -19,9 +19,9 @@ extension DecompressedStream {
         swap(&written.buffer, &output)
         defer { swap(&written.buffer, &output) }
 
-        try input.readWithUnsafeReadableBytes { readable in
-            try readable.withMemoryRebound(to: Byte.self) { octets in
-                try self.read(octets, into: &written)
+        try unsafe input.readWithUnsafeReadableBytes { readable in
+            try unsafe readable.withMemoryRebound(to: Byte.self) { octets in
+                try unsafe self.read(octets, into: &written)
             }
         }
         return InflateResult(
@@ -35,20 +35,20 @@ extension DecompressedStream {
         into output: inout BufferedOctets
     ) throws -> Int {
         guard self.decompressor?.status != .finished else { return 0 }
-        guard !self.needsDictionary else { return try self.readDictionary(input) }
-        if self.decompressor == nil, let first = input.first {
+        guard !self.needsDictionary else { return try unsafe self.readDictionary(input) }
+        if self.decompressor == nil, let first = unsafe input.first {
             self.decompressor =
                 first == Byte(0x1F)
                 ? IETF.RFC.`1952`.Decompressor() : IETF.RFC.`1950`.Decompressor()
         }
         do {
             let maximum = Cardinal(UInt(output.buffer.writableBytes))
-            let end = try self.decompressor?.update(input, into: &output, maximum: maximum) ?? input.startIndex
+            let end = try unsafe self.decompressor?.update(input, into: &output, maximum: maximum) ?? input.startIndex
             self.octets += end
             return end
         } catch IETF.RFC.`1950`.Error.presetDictionaryRequired {
             self.needsDictionary = true
-            return try self.readDictionary(input)
+            return try unsafe self.readDictionary(input)
         } catch {
             throw NIOHTTPDecompression.DecompressionError.inflationError(ZlibCode.data)
         }
