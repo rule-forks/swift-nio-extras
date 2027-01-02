@@ -1,4 +1,5 @@
 import NIOCertificateReloading
+import Synchronization
 
 /// Certificates whose source always fails, asked for at an interval until the task is cancelled.
 struct Reload {
@@ -14,14 +15,35 @@ struct Reload {
 
     private struct Missing: Error {}
 
+    /// Ends the task that asks once it has asked often enough, so that an interval without a pause does not spin until another thread cancels it.
+    private final class Source: Sendable {
+        private let left: Mutex<Int>
+        private let asking: AsyncStream<Void>.Continuation
+
+        init(count: Int, asking: AsyncStream<Void>.Continuation) {
+            left = Mutex(count)
+            self.asking = asking
+        }
+
+        func ask() {
+            let isLast = left.withLock { left in
+                left -= 1
+                return left <= 0
+            }
+            if isLast { withUnsafeCurrentTask { $0?.cancel() } }
+            asking.yield()
+        }
+    }
+
     func run() throws -> String {
         try waited {
             let (asked, asking) = AsyncStream.makeStream(of: Void.self)
+            let source = Source(count: count, asking: asking)
             let reloader = TimedCertificateReloader(
                 refreshInterval: interval,
                 certificateSource: .init(
                     location: .memory {
-                        asking.yield()
+                        source.ask()
                         throw Missing()
                     },
                     format: .pem
