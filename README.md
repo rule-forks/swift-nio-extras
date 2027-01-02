@@ -41,6 +41,10 @@ swift package config set-mirror --original https://github.com/apple/swift-log --
 swift package config set-mirror --original https://github.com/apple/swift-log.git --mirror https://github.com/rule-forks/swift-log
 swift package config set-mirror --original https://github.com/swift-server/swift-service-lifecycle --mirror https://github.com/rule-forks/swift-server-swift-service-lifecycle
 swift package config set-mirror --original https://github.com/swift-server/swift-service-lifecycle.git --mirror https://github.com/rule-forks/swift-server-swift-service-lifecycle
+swift package config set-mirror --original https://github.com/apple/swift-collections --mirror https://github.com/rule-forks/swift-collections
+swift package config set-mirror --original https://github.com/apple/swift-collections.git --mirror https://github.com/rule-forks/swift-collections
+swift package config set-mirror --original https://github.com/apple/swift-system --mirror https://github.com/rule-forks/swift-system
+swift package config set-mirror --original https://github.com/apple/swift-system.git --mirror https://github.com/rule-forks/swift-system
 ```
 
 ## What differs from swift-nio-extras
